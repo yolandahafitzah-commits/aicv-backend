@@ -1,0 +1,25 @@
+# Alur Aplikasi dan Cara Kerja Perhitungan AI
+
+## Alur Pengguna di Halaman Web HRD
+
+Ketika HRD membuka antarmuka web AICV, halaman secara otomatis mengecek kondisi backend melalui permintaan `/api/health` dan mengambil daftar model lokal yang tersedia lewat `/api/models`. Di panel sebelah kiri, tersedia beberapa tab sesuai kebutuhan pengguna, yaitu mengunggah banyak file CV sekaligus (*Multi-CV*), mengetikkan teks CV secara manual (*Teks*), mengunggah dataset Excel (*Excel*), meninjau riwayat proses sebelumnya (*Riwayat*), serta melatih ulang model (*Training*).
+
+Pada alur penggunaan utama yaitu mode *Multi-CV*, HRD memilih model AI yang ingin dipakai, mengisi *Title Job* seperti `Software Engineer / Programmer`, menempelkan *Job Description*, lalu memilih atau menyeret banyak berkas CV sekaligus dalam format PDF, DOCX, maupun TXT ke area unggah. Begitu tombol **Proses & Ranking CV** ditekan, panel hasil di sebelah kanan mengosongkan tampilan lama dan memperlihatkan indikator *loading* hingga seluruh proses di backend selesai, kemudian menampilkan kartu ringkasan beserta daftar peringkat kandidat dari posisi teratas hingga terbawah.
+
+## Tahap Ekstraksi dan Pembersihan Teks di Backend
+
+Di sisi backend, permintaan dari browser diterima oleh endpoint `POST /rank/files` di `api/main.py`. Setiap berkas yang diunggah langsung dibaca di memori oleh fungsi `extract_text_from_bytes` di `process_ai/file_extractor.py`. Jika file berakhiran `.pdf`, pustaka `pypdf` membaca seluruh halaman untuk mengambil teksnya; jika `.docx`, pustaka `python-docx` mengumpulkan seluruh paragraf; sedangkan untuk `.txt` atau `.md`, sistem mendekode teks secara langsung. Nama file masing-masing dokumen otomatis dipakai sebagai identitas kandidat (`candidate_id`), sementara berkas PDF mentahnya tidak disimpan ke disk agar tidak memenuhi penyimpanan, melainkan hanya teks hasil ekstraksinya yang diproses dan dicatat ke log.
+
+Setelah teks mentah didapatkan, fungsi `preprocess_text` di `process_ai/preprocess.py` membersihkan teks *Job Description* maupun teks seluruh CV dengan cara mengubah seluruh huruf menjadi huruf kecil (*lowercase*) dan merapikan spasi, baris baru, atau tab yang berulang menjadi satu spasi tunggal. Langkah ini memastikan variasi format penulisan dan huruf kapital tidak mengganggu proses tokenisasi maupun perhitungan vektor.
+
+## Mengapa Teks Dipotong (Chunking) dan Bagaimana Menghitung Embedding
+
+Model *Transformer* memiliki batas panjang masukan token dalam sekali pembacaan. Jika sebuah CV sangat panjang dimasukkan sekaligus secara utuh, bagian pengalaman kerja atau keahlian yang berada di halaman bawah akan terpotong oleh model dan tidak pernah ikut dinilai. Untuk mencegah hal tersebut, fungsi `split_into_chunks_with_tokens` di `process_ai/chunking.py` terlebih dahulu mengubah teks menjadi urutan token menggunakan tokenizer milik model, lalu memecahnya menjadi beberapa potongan (*chunk*) yang masing-masing maksimal berisi **220 token**.
+
+Selanjutnya, di dalam kelas `CVRanker` pada `process_ai/ranker.py`, setiap *chunk* dari sebuah dokumen diubah oleh model `SentenceTransformer` menjadi vektor angka yang sudah dinormalisasi. Karena satu CV bisa terdiri dari dua, empat, bahkan belasan *chunk*, seluruh vektor *chunk* milik satu CV tersebut digabungkan menjadi satu vektor tunggal menggunakan metode rata-rata (*mean pooling*), lalu dinormalisasi ulang menggunakan panjang L2 (*L2 normalization*). Proses yang sama persis juga diterapkan pada *Job Description* sehingga diperoleh satu vektor representasi untuk lowongan dan satu vektor representasi untuk setiap kandidat.
+
+## Perhitungan Cosine Similarity, Detail Per-Chunk, dan Pencatatan Log
+
+Setelah seluruh vektor dokumen terbentuk, sistem menghitung kedekatan sudut antara vektor *Job Description* dan vektor masing-masing kandidat menggunakan rumus `cosine_similarity`. Nilainya berada di antara minus satu hingga satu, di mana angka yang semakin mendekati satu menandakan makna isi CV semakin selaras dengan kebutuhan lowongan. Selain skor dokumen secara keseluruhan, sistem juga menghitung skor `cosine_similarity` setiap *chunk* CV terhadap *Job Description* sehingga HRD dapat mengetahui bagian *chunk* mana yang paling relevan dan berapa nilai tertingginya (*max chunk similarity*).
+
+Daftar kandidat kemudian diurutkan dari skor tertinggi ke terendah untuk menentukan peringkat. Sebelum hasil dikembalikan ke frontend, `save_ranking_log` di `process_ai/run_logger.py` menyimpan seluruh jejak perhitungan secara lengkap ke dalam folder `process_ai/logging/` dalam format JSON. Berkas log ini merekam waktu eksekusi, judul pekerjaan, teks *Job Description* mentah dan bersih, jumlah token serta pecahan *chunk* lowongan, hingga rincian per kandidat yang mencakup teks bersih hasil ekstraksi CV dan skor tiap *chunk*. Berkat pencatatan ini, HRD dapat membuka tab **Riwayat** kapan saja untuk meninjau ulang hasil ranking lama sekaligus memeriksa teks mentah hasil ekstraksi PDF melalui tombol **Preview teks CV**.

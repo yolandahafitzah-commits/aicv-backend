@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+
+# Environment & deploy override
+.env
+.env.local
+docker-compose.deploy.yml
+
+# Generated logs, evaluation outputs, and large trained models
+process_ai/logging/*.json
+process_ai/data/outputs/*.xlsx
+process_ai/models/*/
+!process_ai/models/.gitkeep
+!process_ai/logging/.gitkeep
+!process_ai/data/outputs/.gitkeep

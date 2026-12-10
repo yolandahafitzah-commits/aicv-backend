@@ -1,0 +1,167 @@
+name: CI/CD Backend
+
+on:
+  push:
+    branches:
+      - main
+      - staging
+  pull_request:
+    branches:
+      - main
+      - staging
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: CI Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Verify Python syntax
+        run: python -m compileall -q api process_ai
+
+      - name: Test Docker build (PR only)
+        if: github.event_name == 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./api/Dockerfile
+          push: false
+
+  publish:
+    name: Build & Push Image to GHCR
+    needs: ci
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      app_env: ${{ steps.meta.outputs.app_env }}
+      image_ref: ${{ steps.meta.outputs.image_ref }}
+      api_port: ${{ steps.meta.outputs.api_port }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve environment and image metadata
+        id: meta
+        run: |
+          REPO_LOWER=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          IMAGE="ghcr.io/${REPO_LOWER}"
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            APP_ENV="prod"
+            TAG="prod"
+            EXTRA_TAG="${IMAGE}:latest"
+            API_PORT="8000"
+          else
+            APP_ENV="staging"
+            TAG="staging"
+            EXTRA_TAG="${IMAGE}:staging-${SHORT_SHA}"
+            API_PORT="8001"
+          fi
+          echo "app_env=${APP_ENV}" >> "$GITHUB_OUTPUT"
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "extra_tag=${EXTRA_TAG}" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=${IMAGE}:sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "image_ref=${IMAGE}:${TAG}" >> "$GITHUB_OUTPUT"
+          echo "api_port=${API_PORT}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./api/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image_ref }}
+            ${{ steps.meta.outputs.extra_tag }}
+            ${{ steps.meta.outputs.sha_tag }}
+          cache-from: type=gha,scope=backend-${{ steps.meta.outputs.app_env }}
+          cache-to: type=gha,mode=max,scope=backend-${{ steps.meta.outputs.app_env }}
+
+  deploy:
+    name: Deploy to VPS (${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }})
+    needs: publish
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            docker-compose.deploy.example.yml
+
+      - name: Prepare deploy compose file
+        run: cp docker-compose.deploy.example.yml docker-compose.deploy.yml
+
+      - name: Copy deploy compose file to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          source: "docker-compose.deploy.yml"
+          target: "aicv/${{ needs.publish.outputs.app_env }}/backend"
+
+      - name: Pull image and restart container on VPS
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          APP_ENV: ${{ needs.publish.outputs.app_env }}
+          AICV_API_IMAGE: ${{ needs.publish.outputs.image_ref }}
+          API_PORT: ${{ needs.publish.outputs.api_port }}
+          GHCR_USERNAME: ${{ secrets.GHCR_USERNAME || github.actor }}
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          envs: APP_ENV,AICV_API_IMAGE,API_PORT,GHCR_USERNAME,GHCR_TOKEN
+          script: |
+            set -euo pipefail
+            DEPLOY_DIR="$HOME/aicv/${APP_ENV}/backend"
+            mkdir -p "${DEPLOY_DIR}/data/raw" "${DEPLOY_DIR}/data/processed" "${DEPLOY_DIR}/data/outputs" "${DEPLOY_DIR}/models" "${DEPLOY_DIR}/logging"
+            cd "${DEPLOY_DIR}"
+
+            cat > .env <<EOF
+            APP_ENV=${APP_ENV}
+            AICV_API_IMAGE=${AICV_API_IMAGE}
+            API_PORT=${API_PORT}
+            EOF
+
+            if [ -n "${GHCR_TOKEN:-}" ]; then
+              echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USERNAME}" --password-stdin
+            fi
+
+            NETWORK_NAME="aicv-network-${APP_ENV}"
+            docker network inspect "${NETWORK_NAME}" >/dev/null 2>&1 || docker network create "${NETWORK_NAME}"
+            docker network inspect "aicv-monitoring" >/dev/null 2>&1 || docker network create "aicv-monitoring"
+
+            docker compose -p "aicv-${APP_ENV}-backend" -f docker-compose.deploy.yml pull
+            docker compose -p "aicv-${APP_ENV}-backend" -f docker-compose.deploy.yml up -d --remove-orphans
+            docker image prune -f

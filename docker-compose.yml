@@ -1,0 +1,35 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    container_name: aicv-api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      AICV_CHUNK_SIZE: "${AICV_CHUNK_SIZE:-220}"
+      AICV_CORS_ORIGINS: "${AICV_CORS_ORIGINS:-*}"
+      HF_HOME: "/root/.cache/huggingface"
+    volumes:
+      - ./process_ai/data:/app/process_ai/data
+      - ./process_ai/models:/app/process_ai/models
+      - ./process_ai/logging:/app/process_ai/logging
+      - aicv_hf_cache:/root/.cache/huggingface
+    networks:
+      aicv-network: {}
+      aicv-monitoring:
+        aliases:
+          - aicv-api
+
+volumes:
+  aicv_hf_cache:
+    name: aicv_hf_cache
+
+networks:
+  aicv-network:
+    name: aicv-network
+    driver: bridge
+  aicv-monitoring:
+    name: aicv-monitoring
+    external: true

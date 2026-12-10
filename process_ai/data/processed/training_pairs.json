@@ -1,0 +1,65 @@
+[
+  {
+    "source": "hrd_feedback",
+    "job_title": "Software Engineer / Programmer",
+    "candidate_id": "b0da15c3-ce9c-4315-a543-a0ae9f5719f9.pdf",
+    "raw_grade": 3.0,
+    "normalized_score": 1.0
+  },
+  {
+    "source": "hrd_feedback",
+    "job_title": "Software Engineer / Programmer",
+    "candidate_id": "Programmer-Resume-Sample.pdf",
+    "raw_grade": 3.0,
+    "normalized_score": 1.0
+  },
+  {
+    "source": "hrd_feedback",
+    "job_title": "Software Engineer / Programmer",
+    "candidate_id": "front-end-developer-cv-pdf-example.pdf",
+    "raw_grade": 1.0,
+    "normalized_score": 0.3333333333333333
+  },
+  {
+    "source": "hrd_feedback",
+    "job_title": "Software Engineer / Programmer",
+    "candidate_id": "resume.pdf",
+    "raw_grade": 1.0,
+    "normalized_score": 0.3333333333333333
+  },
+  {
+    "source": "hrd_feedback",
+    "job_title": "Software Engineer / Programmer",
+    "candidate_id": "machine-operator-professional-resume-example.pdf",
+    "raw_grade": 0.0,
+    "normalized_score": 0.0
+  },
+  {
+    "source": "hrd_feedback",
+    "job_title": "Software Engineer / Programmer",
+    "candidate_id": "Administrative-Assistant-Resume-Example.pdf",
+    "raw_grade": 0.0,
+    "normalized_score": 0.0
+  },
+  {
+    "source": "hrd_feedback",
+    "job_title": "Software Engineer / Programmer",
+    "candidate_id": "sales-representative-resume-example.pdf",
+    "raw_grade": 0.0,
+    "normalized_score": 0.0
+  },
+  {
+    "source": "hrd_feedback",
+    "job_title": "Software Engineer / Programmer",
+    "candidate_id": "Put-Minimalis-CV-Resume-Fresh-Graduate-Template_20251228_034830_0000.pdf",
+    "raw_grade": 0.0,
+    "normalized_score": 0.0
+  },
+  {
+    "source": "hrd_feedback",
+    "job_title": "Software Engineer / Programmer",
+    "candidate_id": "Product Manager Resume Example - FutureDay.pdf",
+    "raw_grade": 0.0,
+    "normalized_score": 0.0
+  }
+]

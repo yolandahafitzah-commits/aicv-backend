@@ -1,0 +1,7 @@
+# Dokumentasi Penjelasan Project AICV
+
+Folder ini berisi kumpulan penjelasan lengkap mengenai sistem **AICV (AI CV Ranking)** agar mudah dipahami dan dijelaskan kembali kepada tim, manajemen, HRD, maupun penguji akademik. Seluruh dokumen ditulis menggunakan bahasa naratif berbentuk paragraf sehingga alurnya terasa runtut dari konsep dasar hingga cara operasionalnya.
+
+Untuk memahami keseluruhan sistem secara bertahap, kamu bisa membaca dokumen secara berurutan mulai dari [01-overview-dan-latar-belakang.md](./01-overview-dan-latar-belakang.md) yang membahas tujuan aplikasi dan alasan penggunaan AI semantik, lalu lanjut ke [02-arsitektur-sistem.md](./02-arsitektur-sistem.md) untuk melihat bagaimana folder Frontend, Backend FastAPI, Mesin AI, Training, dan Docker saling terhubung.
+
+Setelah memahami gambaran besarnya, [03-flow-aplikasi-dan-perhitungan-ai.md](./03-flow-aplikasi-dan-perhitungan-ai.md) menguraikan langkah demi langkah apa yang terjadi di dalam sistem saat HRD mengunggah beberapa CV PDF dan menekan tombol proses hingga keluar skor ranking dan file log. Selanjutnya, [04-alur-training-dan-human-in-the-loop.md](./04-alur-training-dan-human-in-the-loop.md) menjelaskan perbedaan antara proses pemakaian sehari-hari (*inference*) dan proses pelatihan ulang model (*fine-tuning*) berbasis koreksi HRD, serta ditutup dengan [05-dokumentasi-api-dan-operasional.md](./05-dokumentasi-api-dan-operasional.md) yang merangkum daftar endpoint dan panduan menjalankan sistem lewat Docker Compose maupun ngrok.

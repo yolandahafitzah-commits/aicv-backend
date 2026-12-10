@@ -1,0 +1,9 @@
+.venv
+.git
+**/.ipynb_checkpoints
+**/__pycache__
+**/*.pyc
+docs
+process_ai/models
+process_ai/logging/*.json
+process_ai/data/outputs/*.xlsx

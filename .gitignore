@@ -8,7 +8,9 @@ __pycache__/
 # Environment & deploy override
 .env
 .env.local
+*.local
 docker-compose.deploy.yml
+docker-compose.yml
 
 # Generated logs, evaluation outputs, and large trained models
 process_ai/logging/*.json

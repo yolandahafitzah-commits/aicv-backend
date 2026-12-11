@@ -109,25 +109,6 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            docker-compose.deploy.example.yml
-
-      - name: Prepare deploy compose file
-        run: cp docker-compose.deploy.example.yml docker-compose.deploy.yml
-
-      - name: Copy deploy compose file to VPS
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT || 22 }}
-          source: "docker-compose.deploy.yml"
-          target: "aicv/${{ needs.publish.outputs.app_env }}/backend"
-
       - name: Pull image and restart container on VPS
         uses: appleboy/ssh-action@v1.2.0
         env:
@@ -148,6 +129,54 @@ jobs:
             mkdir -p "${DEPLOY_DIR}/data/raw" "${DEPLOY_DIR}/data/processed" "${DEPLOY_DIR}/data/outputs" "${DEPLOY_DIR}/models" "${DEPLOY_DIR}/logging"
             cd "${DEPLOY_DIR}"
 
+            if [ ! -f docker-compose.yml ]; then
+              echo "docker-compose.yml belum ada, membuat file default..."
+              cat > docker-compose.yml <<'EOF'
+            services:
+              api:
+                image: ${AICV_API_IMAGE:-ghcr.io/your-org/aicv-backend:prod}
+                container_name: aicv-api-${APP_ENV:-prod}
+                restart: unless-stopped
+                ports:
+                  - "0.0.0.0:${API_PORT:-8000}:8000"
+                environment:
+                  AICV_CHUNK_SIZE: "${AICV_CHUNK_SIZE:-220}"
+                  AICV_CORS_ORIGINS: "${AICV_CORS_ORIGINS:-*}"
+                  HF_HOME: "/root/.cache/huggingface"
+                volumes:
+                  - ./data:/app/process_ai/data
+                  - ./models:/app/process_ai/models
+                  - ./logging:/app/process_ai/logging
+                  - aicv_hf_cache:/root/.cache/huggingface
+                deploy:
+                  resources:
+                    limits:
+                      cpus: "1.5"
+                      memory: 1536M
+                    reservations:
+                      memory: 512M
+                networks:
+                  aicv-network: {}
+                  aicv-monitoring:
+                    aliases:
+                      - aicv-api-${APP_ENV:-prod}
+
+            volumes:
+              aicv_hf_cache:
+                name: aicv_hf_cache
+
+            networks:
+              aicv-network:
+                name: aicv-network-${APP_ENV:-prod}
+                external: true
+              aicv-monitoring:
+                name: aicv-monitoring
+                external: true
+            EOF
+            else
+              echo "docker-compose.yml sudah ada di VPS, memakai file eksisting (tidak ditimpa)."
+            fi
+
             cat > .env <<EOF
             APP_ENV=${APP_ENV}
             AICV_API_IMAGE=${AICV_API_IMAGE}
@@ -162,6 +191,8 @@ jobs:
             docker network inspect "${NETWORK_NAME}" >/dev/null 2>&1 || docker network create "${NETWORK_NAME}"
             docker network inspect "aicv-monitoring" >/dev/null 2>&1 || docker network create "aicv-monitoring"
 
-            docker compose -p "aicv-${APP_ENV}-backend" -f docker-compose.deploy.yml pull
-            docker compose -p "aicv-${APP_ENV}-backend" -f docker-compose.deploy.yml up -d --remove-orphans
+            docker compose -p "aicv-${APP_ENV}-backend" -f docker-compose.yml pull
+            docker compose -p "aicv-${APP_ENV}-backend" -f docker-compose.yml down --remove-orphans || true
+            docker rm -f "aicv-api-${APP_ENV}" 2>/dev/null || true
+            docker compose -p "aicv-${APP_ENV}-backend" -f docker-compose.yml up -d --remove-orphans
             docker image prune -f
